@@ -34,3 +34,43 @@
   suggested inside the gbdt branch, so TPE's density models condition on the branch.
 
 TODO(after full run): add observed numbers and figure commentary.
+
+## Headline numbers to remember
+
+- Budget: 80 evaluations × 5 seeds × 5 methods = 2,000 CV evaluations (~6,540 s pure
+  LightGBM time, ~2 h wall).
+- Best CV AUC: BO-GP 0.7007 ± 0.0005 > TPE 0.7004 > RandomSampler 0.7000 >
+  BO-RF 0.6995 > random search 0.6990.
+- Wilcoxon BO-GP vs random: +0.00164, p = 0.0625 — BO-GP won on all 5 seeds.
+- Holdout (100k): all tuned ≈ 0.705–0.707 > defaults 0.7016 > naive 0.5.
+- Importance (all three estimators agree): learning_rate ≫ num_leaves/max_depth/
+  n_estimators ≫ regularization.
+
+## More likely defense questions
+
+**Q: Why does the GP need the unit-hypercube encoding?** The Matérn kernel compares
+points by Euclidean distance; raw scales (num_leaves 8–256 vs learning_rate 0.001–0.3)
+would let one coordinate dominate the metric. Log-scaling first makes multiplicative
+parameters behave additively; min-max then equalizes coordinate weights. One-hot puts
+categories at equal pairwise distances, and fixing inactive conditional dims at 0.5
+prevents phantom distance between configs that differ only in inert values.
+
+**Q: Derive EI in one breath.** EI(x) = E[max(0, f(x) − f* − ξ)] under
+f(x) ~ N(μ, σ²). Substitute t = (f − μ)/σ, integrate the positive part against the
+Gaussian density: EI = (μ − f* − ξ)Φ(z) + σφ(z) with z = (μ − f* − ξ)/σ — the first
+term is exploitation (how much better on average), the second exploration (how much
+σ can surprise us).
+
+**Q: Why is p = 0.0625 the floor at n = 5?** Wilcoxon's two-sided p is
+2 · P(all ranks one-sided) = 2/2⁵ = 0.0625 when all five differences share a sign —
+the test statistic has only 2⁵ equally likely sign patterns under H₀.
+
+**Q: Why does the holdout ranking differ from the CV ranking?** The five winners'
+true qualities differ by less than evaluation noise; a single 100k draw reorders them.
+The stable conclusions are "every tuned config beats defaults" and "model-based
+methods ≥ random", not the micro-ordering.
+
+**Q: Why are subsample/subsample_freq conditional?** With boosting_type=goss LightGBM
+raises an error if bagging is enabled — GOSS already subsamples by gradient magnitude.
+The condition is encoded in the space (sample/encode/decode/validate) and mirrored in
+the Optuna adapter's suggest logic.

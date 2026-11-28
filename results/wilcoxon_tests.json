@@ -1,0 +1,22 @@
+{
+  "bo_gp_vs_random_search": {
+    "statistic": 0.0,
+    "p_value": 0.0625,
+    "mean_diff": 0.0016351492036257298
+  },
+  "bo_rf_vs_random_search": {
+    "statistic": 3.0,
+    "p_value": 0.3125,
+    "mean_diff": 0.0005112614478743893
+  },
+  "optuna_tpe_vs_optuna_random": {
+    "statistic": 5.0,
+    "p_value": 0.625,
+    "mean_diff": 0.00045934786367862745
+  },
+  "bo_gp_vs_optuna_tpe": {
+    "statistic": 7.0,
+    "p_value": 1.0,
+    "mean_diff": 0.00020942879110907864
+  }
+}

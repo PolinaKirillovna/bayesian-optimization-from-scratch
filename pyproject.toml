@@ -49,6 +49,9 @@ convention = "google"
 # Tests: asserts are the point (S101); magic numbers in fixtures/expected values
 # are clearer inline (PLR2004); per-test docstrings would repeat the name (D1).
 "tests/*" = ["S101", "PLR2004", "D100", "D101", "D102", "D103", "D104"]
+# Results renderer: Cyrillic table labels are intentional (Russian report) and
+# Markdown table rows can exceed the line limit.
+"scripts/render_results.py" = ["RUF001", "E501"]
 
 [tool.mypy]
 python_version = "3.11"

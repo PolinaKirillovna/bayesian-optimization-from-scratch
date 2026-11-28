@@ -1,0 +1,8 @@
+method,holdout_roc_auc
+bo_rf,0.7066815526931804
+optuna_random,0.7065722544600571
+optuna_tpe,0.7062939190720504
+bo_gp,0.7049139632979843
+random_search,0.7048553307500101
+lightgbm_default,0.7016228484191516
+naive_majority,0.5
