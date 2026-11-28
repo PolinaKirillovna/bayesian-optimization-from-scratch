@@ -1,0 +1,24 @@
+# Full experiment grid: 5 methods x 5 seeds x 80 evaluations.
+seed: 42
+
+data:
+  n_tuning: 60000
+  n_holdout: 100000
+  split_seed: 42
+
+budget:
+  n_evaluations: 80
+  n_initial: 10
+  seeds: [0, 1, 2, 3, 4]
+  n_folds: 3
+
+bo:
+  surrogate: gp          # bo_gp and bo_rf override per method in the runner
+  acquisition: ei
+  xi: 0.01
+  kappa0: 2.0
+  kappa_scheduled: true
+  n_candidates: 2000
+  n_top: 20
+  n_local: 10
+  local_sigma: 0.05

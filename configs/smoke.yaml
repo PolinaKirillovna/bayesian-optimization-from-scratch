@@ -1,0 +1,18 @@
+# Tiny end-to-end smoke budget (CI and fresh-clone check).
+seed: 42
+
+data:
+  n_tuning: 2000
+  n_holdout: 4000
+  split_seed: 42
+
+budget:
+  n_evaluations: 8
+  n_initial: 4
+  seeds: [0, 1]
+  n_folds: 3
+
+bo:
+  n_candidates: 200
+  n_top: 5
+  n_local: 4
