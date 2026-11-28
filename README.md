@@ -68,16 +68,14 @@ make lint test   # quality gate
 
 ## Business takeaway
 
-An airline operations team triages hundreds of potentially delayed flights per day;
-the model's ROC-AUC is the probability that a genuinely-delayed flight is ranked above
-an on-time one. Tuning lifts ROC-AUC from 0.702 (LightGBM defaults) to 0.707 on a
-100k-flight holdout — about 0.5 percentage points of ranking accuracy. On OpenML
-1169's scale (539k flights, ~45% delayed), that improvement correctly re-orders tens of
-thousands of flight pairs per year, which translates directly into better-targeted
-crew buffers, gate reassignments and passenger rebooking. The experiment also shows
-*how* to buy that lift cheaply: a from-scratch GP-EI optimizer matches Optuna's TPE
-within noise and reaches random search's 80-evaluation result in roughly half the
-evaluations — each evaluation being a 3-fold CV fit that costs real compute.
+The model ranks flights by delay risk; ROC-AUC is the probability that a
+genuinely-delayed flight is ranked above an on-time one. Tuning lifts holdout ROC-AUC
+from 0.7016 (LightGBM defaults) to 0.7067 on a disjoint 100,000-flight holdout — a
+stable, measured ranking improvement that an operations team consumes directly when
+prioritising crew buffers, gate reassignments and rebooking. The experiment also shows
+*how* to buy that lift cheaply: the from-scratch GP-EI optimizer matches Optuna's TPE
+within noise, and every number above comes from the committed result files — no
+extrapolated volumes or money figures.
 
 ## Repository map
 

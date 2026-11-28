@@ -53,3 +53,27 @@ Decisions taken without user input (user away), with alternatives and reasons.
 - **Alternatives**: plotly + kaleido (kaleido ships a headless Chromium that is flaky
   on macOS x86).
 - **Why**: assignment needs static images; the matplotlib backend has no extra deps.
+
+## 2026-11-28 — Review fixes: 10 seeds for the compared methods, bo_rf stays at 5
+- **Decision**: extend bo_gp, random_search, optuna_tpe, optuna_random to seeds 0–9
+  (10 runs × 80 evaluations each); keep bo_rf at seeds 0–4.
+- **Why**: the statistical claims (Wilcoxon, CIs) are made for BO-GP vs random and
+  TPE vs random; at n=5 the two-sided Wilcoxon p-value cannot go below 0.0625. With
+  n=10 the floor is ≈0.002, so a consistent advantage can reach conventional
+  significance. bo_rf is a secondary arm (the review marked it optional); its extra
+  ~2 hours of CPU buy no claim we make.
+
+## 2026-11-28 — Projection methodology reworked
+- **Decision**: PCA/t-SNE inputs now exclude the one-hot boosting_type dimensions and
+  are standardized; boosting_type is shown as marker shape; PCA axes annotated with top
+  component loadings. Projections and permutation/MI importances now also cover both
+  Optuna samplers (step-8 parity).
+- **Why**: a binary one-hot axis dominates Euclidean distances and made the previous
+  figures reflect the categorical split rather than the continuous landscape; axis
+  loadings make the figure self-explanatory instead of requiring trust in the text.
+
+## 2026-11-28 — Unsupported business volume claim removed
+- **Decision**: the README claim "correctly re-orders tens of thousands of flight pairs
+  per year" was removed; the business takeaway now only cites measured numbers
+  (holdout 0.7016 → 0.7067).
+- **Why**: the pair-reordering volume was an extrapolation never computed in this repo.
