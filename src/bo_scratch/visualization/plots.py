@@ -12,8 +12,10 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # the Agg backend must be set before this import
 from sklearn.decomposition import PCA
 from sklearn.manifold import TSNE
+from sklearn.preprocessing import StandardScaler
 
 from bo_scratch.analysis.importance import ImportanceResult
+from bo_scratch.arrays import FloatArray
 from bo_scratch.evaluation.statistics import confidence_interval
 from bo_scratch.optimizers.base import TrialHistory
 from bo_scratch.space.search_space import SearchSpace
@@ -72,6 +74,12 @@ def plot_raw_values(histories_by_method: dict[str, list[TrialHistory]], out_path
     save(figure, out_path)
 
 
+def loading_label(component: FloatArray, dim_names: list[str], top_k: int = 2) -> str:
+    """Human-readable top loadings of one PCA component, e.g. 'lr +0.7, depth -0.4'."""
+    order = np.argsort(np.abs(component))[::-1][:top_k]
+    return ", ".join(f"{dim_names[i]} {component[i]:+.2f}" for i in order)
+
+
 def plot_projection(
     space: SearchSpace,
     histories_by_method: dict[str, list[TrialHistory]],
@@ -79,15 +87,30 @@ def plot_projection(
     kind: str = "pca",
     seed: int = 0,
 ) -> None:
-    """2D projection (PCA or t-SNE) of encoded configs, colored by objective."""
+    """2D projection (PCA or t-SNE) of explored configs, colored by objective.
+
+    One-hot categorical dimensions (names containing '=') are excluded from the
+    projection input — a binary axis dominates distance structure and tells us
+    nothing about the continuous landscape. The remaining encoded dimensions are
+    standardized; ``boosting_type`` is shown as marker shape instead (circle =
+    gbdt, triangle = goss). PCA axes are annotated with their top loadings so
+    any claim about the figure can be read off the figure itself.
+    """
     methods = sorted(histories_by_method.keys())
+    numeric_dims = [i for i, name in enumerate(space.dim_names) if "=" not in name]
+    numeric_names = [space.dim_names[i] for i in numeric_dims]
     figure, axes_grid = plt.subplots(
-        1, len(methods), figsize=(4.2 * len(methods), 4.2), squeeze=False
+        1, len(methods), figsize=(4.2 * len(methods), 4.6), squeeze=False
     )
+    scatter = None
     for axes, method in zip(axes_grid[0], methods, strict=True):
         records = [record for history in histories_by_method[method] for record in history.records]
-        X = np.stack([space.encode(record.config) for record in records])
+        encoded = np.stack([space.encode(record.config) for record in records])
+        X = StandardScaler().fit_transform(encoded[:, numeric_dims])
         values = np.asarray([record.value for record in records])
+        is_goss = np.asarray(
+            [str(record.config.get("boosting_type", "gbdt")) == "goss" for record in records]
+        )
         if kind == "tsne":
             projector = TSNE(
                 n_components=2,
@@ -97,15 +120,35 @@ def plot_projection(
             )
             projected = projector.fit_transform(X)
         else:
-            projected = PCA(n_components=2, random_state=seed).fit_transform(X)
-        scatter = axes.scatter(
-            projected[:, 0], projected[:, 1], c=values, cmap="viridis", s=12, alpha=0.8
-        )
+            pca = PCA(n_components=2, random_state=seed)
+            projected = pca.fit_transform(X)
+            axes.set_xlabel(f"PC1: {loading_label(pca.components_[0], numeric_names)}", fontsize=7)
+            axes.set_ylabel(f"PC2: {loading_label(pca.components_[1], numeric_names)}", fontsize=7)
+        vmin, vmax = float(values.min()), float(values.max())
+        for mask, marker, label in ((~is_goss, "o", "gbdt"), (is_goss, "^", "goss")):
+            if mask.any():
+                scatter = axes.scatter(
+                    projected[mask, 0],
+                    projected[mask, 1],
+                    c=values[mask],
+                    cmap="viridis",
+                    vmin=vmin,
+                    vmax=vmax,
+                    s=14,
+                    alpha=0.8,
+                    marker=marker,
+                    label=label,
+                )
         axes.set_title(method)
         axes.set_xticks([])
         axes.set_yticks([])
-    figure.colorbar(scatter, ax=axes_grid[0].tolist(), label="CV ROC-AUC", shrink=0.8)
-    figure.suptitle(f"Explored configurations, {kind.upper()} projection")
+        axes.legend(loc="upper right", fontsize=7, title="boosting", title_fontsize=7)
+    if scatter is not None:
+        figure.colorbar(scatter, ax=axes_grid[0].tolist(), label="CV ROC-AUC", shrink=0.8)
+    figure.suptitle(
+        f"Explored configurations, {kind.upper()} projection "
+        "(standardized numeric dims; marker = boosting_type)"
+    )
     out_path.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(out_path, dpi=FIGURE_DPI, bbox_inches="tight")
     plt.close(figure)
