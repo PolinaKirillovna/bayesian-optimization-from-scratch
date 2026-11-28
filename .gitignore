@@ -30,3 +30,6 @@ data/splits/
 # Smoke/full-run artifacts land here; final tables are committed explicitly.
 results/
 reports/figures/
+
+# Project-rules file lives in ~/.claude/CLAUDE.md, not in the repo.
+CLAUDE.md
