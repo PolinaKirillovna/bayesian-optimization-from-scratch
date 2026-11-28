@@ -24,3 +24,9 @@ venv/
 .DS_Store
 .idea/
 .vscode/
+
+# Split indices are regenerated deterministically from the config seed.
+data/splits/
+# Smoke/full-run artifacts land here; final tables are committed explicitly.
+results/
+reports/figures/
