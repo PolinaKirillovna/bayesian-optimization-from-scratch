@@ -177,16 +177,15 @@ def analyze(config: str = CONFIG_OPTION) -> None:
     ]
     for method_a, method_b in pairs:
         if method_a in grouped and method_b in grouped:
-            finals_a = [
-                history.best_record.value
-                for history in sorted(grouped[method_a], key=lambda h: h.seed)
-            ]
-            finals_b = [
-                history.best_record.value
-                for history in sorted(grouped[method_b], key=lambda h: h.seed)
-            ]
+            by_seed_a = {history.seed: history.best_record.value for history in grouped[method_a]}
+            by_seed_b = {history.seed: history.best_record.value for history in grouped[method_b]}
+            # Pair strictly on seeds both methods ran (bo_rf has fewer seeds).
+            common_seeds = sorted(set(by_seed_a) & set(by_seed_b))
+            finals_a = [by_seed_a[s] for s in common_seeds]
+            finals_b = [by_seed_b[s] for s in common_seeds]
             statistic, p_value = wilcoxon_paired(finals_a, finals_b)
             tests[f"{method_a}_vs_{method_b}"] = {
+                "n_seeds": len(common_seeds),
                 "statistic": statistic,
                 "p_value": p_value,
                 "mean_diff": float(np.mean(finals_a) - np.mean(finals_b)),
@@ -196,7 +195,7 @@ def analyze(config: str = CONFIG_OPTION) -> None:
     typer.echo(json.dumps(tests, indent=2))
 
     importances = {}
-    for method_name in ("bo_gp", "random_search"):
+    for method_name in ("bo_gp", "bo_rf", "random_search", "optuna_tpe", "optuna_random"):
         if method_name in grouped:
             importances[method_name] = compute_importances(space, grouped[method_name])
             payload = {
@@ -221,13 +220,15 @@ def plots(config: str = CONFIG_OPTION) -> None:
     grouped = load_histories(experiment.results_dir, METHOD_NAMES)
     plot_best_so_far(grouped, experiment.figures_dir / "best_so_far.png")
     plot_raw_values(grouped, experiment.figures_dir / "raw_values.png")
+    # Projections cover every method, including both Optuna samplers (step 8 of
+    # the assignment repeats the analysis for them).
+    plot_projection(space, grouped, experiment.figures_dir / "projection_pca.png", "pca")
+    plot_projection(space, grouped, experiment.figures_dir / "projection_tsne.png", "tsne")
     scratch_methods = {
         name: histories
         for name, histories in grouped.items()
         if name in {"bo_gp", "bo_rf", "random_search"}
     }
-    plot_projection(space, scratch_methods, experiment.figures_dir / "projection_pca.png", "pca")
-    plot_projection(space, scratch_methods, experiment.figures_dir / "projection_tsne.png", "tsne")
     plot_pairwise(
         scratch_methods,
         [("learning_rate", "n_estimators"), ("num_leaves", "min_child_samples")],
