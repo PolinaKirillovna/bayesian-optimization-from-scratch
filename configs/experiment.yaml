@@ -1,4 +1,5 @@
-# Full experiment grid: 5 methods x 5 seeds x 80 evaluations.
+# Full experiment grid: 80 evaluations per run; 10 seeds for the four compared
+# methods, 5 seeds for the optional bo_rf arm (see DECISIONS.md).
 seed: 42
 
 data:
@@ -9,7 +10,7 @@ data:
 budget:
   n_evaluations: 80
   n_initial: 10
-  seeds: [0, 1, 2, 3, 4]
+  seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
   n_folds: 3
 
 bo:

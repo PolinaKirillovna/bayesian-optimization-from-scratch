@@ -49,6 +49,7 @@ def summary_table(lang: int, headers: list[str]) -> str:
     rows = [
         [
             label(str(rec["method"]), lang),
+            str(int(rec["n_seeds"])),
             f"{rec['best_cv_auc_mean']:.4f} ± {rec['best_cv_auc_ci']:.4f}",
             f"{rec['best_cv_auc_max']:.4f}",
         ]
@@ -64,6 +65,7 @@ def wilcoxon_table(lang: int, headers: list[str]) -> str:
     rows = [
         [
             PAIR_LABELS.get(pair, (pair, pair))[lang],
+            str(res.get("n_seeds", "")),
             f"{res['mean_diff']:+.5f}",
             f"{res['p_value']:.4f}",
         ]
@@ -85,15 +87,29 @@ def holdout_table(lang: int, headers: list[str]) -> str:
 def main() -> None:
     """Print all tables in both languages."""
     print("### Optimization summary (EN)\n")
-    print(summary_table(0, ["Method", "Best CV ROC-AUC (mean ± 95% CI)", "Best over seeds"]))
+    print(
+        summary_table(0, ["Method", "Seeds", "Best CV ROC-AUC (mean ± 95% CI)", "Best over seeds"])
+    )
     print("\n### Wilcoxon (EN)\n")
-    print(wilcoxon_table(0, ["Pair", "Mean diff (final best)", "p-value (two-sided, n=5)"]))
+    print(
+        wilcoxon_table(
+            0, ["Pair", "n (paired seeds)", "Mean diff (final best)", "p-value (two-sided)"]
+        )
+    )
     print("\n### Holdout (EN)\n")
     print(holdout_table(0, ["Method", "Holdout ROC-AUC"]))
     print("\n### Optimization summary (RU)\n")
-    print(summary_table(1, ["Метод", "Лучший CV ROC-AUC (среднее ± 95% ДИ)", "Максимум по зёрнам"]))
+    print(
+        summary_table(
+            1, ["Метод", "Зёрна", "Лучший CV ROC-AUC (среднее ± 95% ДИ)", "Максимум по зёрнам"]
+        )
+    )
     print("\n### Wilcoxon (RU)\n")
-    print(wilcoxon_table(1, ["Пара", "Средняя разница", "p-значение (двустороннее, n=5)"]))
+    print(
+        wilcoxon_table(
+            1, ["Пара", "n (парных зёрен)", "Средняя разница", "p-значение (двустороннее)"]
+        )
+    )
     print("\n### Holdout (RU)\n")
     print(holdout_table(1, ["Метод", "ROC-AUC на отложенной выборке"]))
 
