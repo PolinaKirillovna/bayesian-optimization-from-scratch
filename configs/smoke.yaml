@@ -16,3 +16,7 @@ bo:
   n_candidates: 200
   n_top: 5
   n_local: 4
+
+# Smoke artifacts must never collide with full-run histories (the runner resumes
+# by file existence), so they live in their own directory.
+results_dir: results/smoke
