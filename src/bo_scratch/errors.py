@@ -25,3 +25,7 @@ class DatasetMismatchError(BoScratchError):
 
 class OptimizerStateError(BoScratchError):
     """ask/tell protocol misuse (e.g. tell before ask)."""
+
+
+class SurrogateError(BoScratchError):
+    """A surrogate was queried before being fitted, or failed to fit."""

@@ -10,6 +10,7 @@ from bo_scratch.acquisition.functions import (
     AcquisitionFunction,
     ExpectedImprovement,
     ProbabilityOfImprovement,
+    ThompsonSampling,
     UpperConfidenceBound,
 )
 from bo_scratch.config import ExperimentConfig
@@ -40,8 +41,8 @@ def build_surrogate(kind: str, seed: int) -> Surrogate:
     raise SpaceDefinitionError(f"Unknown surrogate {kind!r}")
 
 
-def build_acquisition(config: ExperimentConfig) -> AcquisitionFunction:
-    """Factory for the configured acquisition function."""
+def build_acquisition(config: ExperimentConfig, seed: int) -> AcquisitionFunction:
+    """Factory for the configured acquisition function (seed used by Thompson)."""
     kind = config.bo.acquisition
     if kind == "ei":
         return ExpectedImprovement(xi=config.bo.xi)
@@ -49,6 +50,8 @@ def build_acquisition(config: ExperimentConfig) -> AcquisitionFunction:
         return ProbabilityOfImprovement(xi=config.bo.xi)
     if kind == "ucb":
         return UpperConfidenceBound(kappa0=config.bo.kappa0, scheduled=config.bo.kappa_scheduled)
+    if kind == "thompson":
+        return ThompsonSampling(seed=seed)
     raise SpaceDefinitionError(f"Unknown acquisition {kind!r}")
 
 
@@ -68,7 +71,7 @@ def build_optimizer(
             space,
             seed,
             surrogate=build_surrogate(surrogate_kind, seed),
-            acquisition=build_acquisition(config),
+            acquisition=build_acquisition(config, seed),
             n_initial=config.budget.n_initial,
             n_candidates=config.bo.n_candidates,
             n_top=config.bo.n_top,

@@ -32,6 +32,15 @@ class AcquisitionFunction(ABC):
             step: 1-based iteration number (used by scheduled acquisitions).
         """
 
+    @property
+    def differentiable(self) -> bool:
+        """Whether the score is a smooth function of the point (for L-BFGS-B polish).
+
+        True for the closed-form acquisitions (EI/PI/UCB); False for Thompson
+        sampling, whose per-call random draw is not a deterministic surface.
+        """
+        return True
+
 
 class ExpectedImprovement(AcquisitionFunction):
     """EI(x) = sigma * (z * Phi(z) + phi(z)), z = (mu - f_best - xi) / sigma.
@@ -90,3 +99,26 @@ class UpperConfidenceBound(AcquisitionFunction):
     def score(self, mu: FloatArray, sigma: FloatArray, f_best: float, step: int) -> FloatArray:
         """Mu + kappa_t * sigma (f_best is unused by UCB)."""
         return mu + self.kappa(step) * sigma
+
+
+class ThompsonSampling(AcquisitionFunction):
+    """Thompson sampling: score each candidate by one posterior draw.
+
+    Treating the marginal posterior at each candidate as independent Gaussian,
+    a single sample ``g ~ N(mu, sigma)`` is drawn per candidate and used as the
+    acquisition value; the argmax is the point to evaluate (lecture 3). The draw
+    makes the surface non-smooth, so the optimizer skips the L-BFGS-B polish.
+    """
+
+    def __init__(self, seed: int = 0) -> None:
+        """Seed the sampler so each BO step draws a fresh but reproducible sample."""
+        self.rng = np.random.default_rng(seed)
+
+    @property
+    def differentiable(self) -> bool:
+        """Thompson sampling is a random draw, not a smooth surface."""
+        return False
+
+    def score(self, mu: FloatArray, sigma: FloatArray, f_best: float, step: int) -> FloatArray:
+        """One Gaussian posterior sample per candidate (f_best unused)."""
+        return np.asarray(self.rng.normal(mu, np.maximum(sigma, SIGMA_FLOOR)), dtype=np.float64)

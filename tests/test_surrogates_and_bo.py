@@ -5,7 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from bo_scratch.acquisition.functions import ExpectedImprovement
+from bo_scratch.acquisition.functions import ExpectedImprovement, ThompsonSampling
+from bo_scratch.errors import SurrogateError
 from bo_scratch.optimizers.bayesian import BayesianOptimizer
 from bo_scratch.optimizers.random_search import RandomSearch
 from bo_scratch.space.parameters import FloatParam
@@ -36,6 +37,52 @@ def test_gp_surrogate_is_certain_at_observed_points() -> None:
     unused_mean, std_at_observed = surrogate.predict(X)
     unused_mean2, std_far_away = surrogate.predict(np.array([[0.999, 0.001]]))
     assert std_at_observed.mean() < std_far_away[0]
+
+
+def test_gp_ard_learns_per_dimension_length_scales() -> None:
+    # y depends only on dim 0; ARD should give dim 0 a much shorter length scale.
+    rng = np.random.default_rng(1)
+    X = rng.uniform(size=(40, 3))
+    y = np.sin(6.0 * X[:, 0])
+    surrogate = GaussianProcessSurrogate(seed=0, ard=True)
+    surrogate.fit(X, y)
+    length_scales = surrogate.model.kernel_.k1.k2.length_scale
+    assert np.ndim(length_scales) == 1
+    assert len(length_scales) == 3
+    assert length_scales[0] < length_scales[1]
+    assert length_scales[0] < length_scales[2]
+
+
+def test_gp_predict_before_fit_raises() -> None:
+    with pytest.raises(SurrogateError):
+        GaussianProcessSurrogate().predict(np.zeros((1, 2)))
+
+
+def test_thompson_sampling_is_not_differentiable_and_varies() -> None:
+    thompson = ThompsonSampling(seed=0)
+    mu = np.array([0.5, 0.5, 0.5])
+    sigma = np.array([0.2, 0.2, 0.2])
+    first = thompson.score(mu, sigma, f_best=0.4, step=1)
+    second = thompson.score(mu, sigma, f_best=0.4, step=2)
+    assert thompson.differentiable is False
+    assert not np.allclose(first, second)  # fresh draw each call
+
+
+def test_bo_with_thompson_uses_local_refinement(toy_space: SearchSpace) -> None:
+    bo = BayesianOptimizer(
+        toy_space,
+        seed=0,
+        surrogate=GaussianProcessSurrogate(seed=0),
+        acquisition=ThompsonSampling(seed=0),
+        n_initial=6,
+        n_candidates=200,
+        n_top=10,
+        n_local=5,
+    )
+    for unused_step in range(12):
+        config = bo.ask()
+        bo.tell(config, quadratic_objective(config), 0.0)
+    assert len(bo.history.records) == 12
 
 
 def test_rf_surrogate_returns_positive_std() -> None:
