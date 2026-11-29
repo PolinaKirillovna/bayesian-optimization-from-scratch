@@ -124,10 +124,10 @@ budget mostly buys robustness, not discovery. The modest result is reported as i
 `projection_pca.png` / `projection_tsne.png` — 2D projections of all encoded evaluated
 configurations, per method, colored by objective value. Random search fills the space
 uniformly; BO-GP's cloud visibly contracts around the high-AUC region after the
-warm-up. `pairwise.png` shows the three most important parameters pairwise
-(learning_rate × num_leaves, learning_rate × n_estimators, num_leaves × max_depth)
-with the same coloring; the diagonal high-AUC band in learning_rate × n_estimators is
-the classic "more trees ↔ smaller steps" trade-off.
+warm-up. `pairwise.png` shows two informative parameter pairs
+(learning_rate × n_estimators and num_leaves × min_child_samples) for the three
+from-scratch methods with the same coloring; the diagonal high-AUC band in
+learning_rate × n_estimators is the classic "more trees ↔ smaller steps" trade-off.
 
 ## 7. Hyperparameter importance (three estimators, two methods' histories)
 
