@@ -27,6 +27,43 @@ logger = logging.getLogger(__name__)
 OPENML_ID = 1169
 EXPECTED_NAME = "airlines"
 CATEGORICAL_COLUMNS = ("Airline", "AirportFrom", "AirportTo", "DayOfWeek")
+# Columns added by engineer_features (also treated as native LightGBM categoricals).
+ENGINEERED_CATEGORICAL = ("Hour", "Route")
+MINUTES_PER_DAY = 1440.0
+MINUTES_PER_HOUR = 60.0
+MAX_HOUR = 23
+
+
+def engineer_features(frame: pd.DataFrame) -> pd.DataFrame:
+    """Add explicit time/route transformations (brief item 14; instructor feedback).
+
+    * ``Time`` (minutes past midnight) → ``Hour`` (categorical hour of day) plus a
+      cyclic ``TimeSin``/``TimeCos`` pair, so a 23:50 departure is near 00:10.
+    * ``AirportFrom``→``AirportTo`` → ``Route`` (a high-cardinality categorical).
+
+    All categoricals (airline, airports, route, hour, day of week) are kept as
+    pandas ``category`` columns and handed to LightGBM's native categorical
+    split algorithm rather than one-hot/target-encoded — justified in REPORT:
+    native handling avoids the one-hot dimensionality blow-up on ~300 airports /
+    thousands of routes and the leakage risk of target encoding.
+
+    Args:
+        frame: Raw feature frame (not mutated).
+
+    Returns:
+        A copy with the engineered columns appended and typed.
+    """
+    out = frame.copy()
+    if "Time" in out.columns:
+        minutes = out["Time"].astype(float)
+        hour = (minutes // MINUTES_PER_HOUR).clip(0, MAX_HOUR).astype(int)
+        out["Hour"] = hour.astype("category")
+        out["TimeSin"] = np.sin(2.0 * np.pi * minutes / MINUTES_PER_DAY)
+        out["TimeCos"] = np.cos(2.0 * np.pi * minutes / MINUTES_PER_DAY)
+    if "AirportFrom" in out.columns and "AirportTo" in out.columns:
+        route = out["AirportFrom"].astype(str) + "_" + out["AirportTo"].astype(str)
+        out["Route"] = route.astype("category")
+    return out
 
 
 @dataclass(frozen=True)
@@ -96,12 +133,29 @@ def make_or_load_indices(
 
 
 def load_airlines(
-    raw_dir: Path, splits_dir: Path, n_tuning: int, n_holdout: int, seed: int
+    raw_dir: Path,
+    splits_dir: Path,
+    n_tuning: int,
+    n_holdout: int,
+    seed: int,
+    engineered: bool = True,
 ) -> AirlinesData:
-    """Load the dataset and return the tuning/holdout partitions."""
+    """Load the dataset and return the tuning/holdout partitions.
+
+    Args:
+        raw_dir: Cache directory for the downloaded parquet.
+        splits_dir: Directory for the persisted tuning/holdout indices.
+        n_tuning: Tuning subsample size.
+        n_holdout: Disjoint holdout size.
+        seed: Split seed.
+        engineered: Apply :func:`engineer_features` (the improved feature set);
+            set ``False`` for the raw-feature baseline comparison.
+    """
     frame = fetch_full_frame(raw_dir)
     y = frame["target"].astype(int)
     X = frame.drop(columns=["target"])
+    if engineered:
+        X = engineer_features(X)
     tuning_idx, holdout_idx = make_or_load_indices(y, n_tuning, n_holdout, seed, splits_dir)
     return AirlinesData(
         X_tuning=X.iloc[tuning_idx].reset_index(drop=True),
