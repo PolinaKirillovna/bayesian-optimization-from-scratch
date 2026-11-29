@@ -90,42 +90,64 @@ def plot_projection(
 ) -> None:
     """2D projection (PCA or t-SNE) of explored configs, colored by objective.
 
-    One-hot categorical dimensions (names containing '=') are excluded from the
-    projection input — a binary axis dominates distance structure and tells us
-    nothing about the continuous landscape. The remaining encoded dimensions are
-    standardized; ``boosting_type`` is shown as marker shape instead (circle =
-    gbdt, triangle = goss). PCA axes are annotated with their top loadings so
-    any claim about the figure can be read off the figure itself.
+    ONE shared scaler and ONE shared projector are fitted on the pooled configs
+    of ALL methods (item 16), then each method is drawn in that common space with
+    shared axis limits — so the panels are directly comparable (a point at the
+    same location means the same configuration in every panel). One-hot
+    categorical dimensions (names containing '=') are excluded — a binary axis
+    dominates distance structure; ``boosting_type`` is shown as marker shape
+    (circle = gbdt, triangle = goss). PCA axes are annotated with their top
+    loadings so any claim about the figure can be read off the figure itself.
     """
     methods = sorted(histories_by_method.keys())
     numeric_dims = [i for i, name in enumerate(space.dim_names) if "=" not in name]
     numeric_names = [space.dim_names[i] for i in numeric_dims]
+    per_method_records = {
+        method: [record for history in histories_by_method[method] for record in history.records]
+        for method in methods
+    }
+    pooled = np.stack(
+        [space.encode(record.config) for method in methods for record in per_method_records[method]]
+    )[:, numeric_dims]
+    counts = [len(per_method_records[method]) for method in methods]
+
+    scaled = StandardScaler().fit_transform(pooled)
+    pca: PCA | None = None
+    if kind == "tsne":
+        projector = TSNE(
+            n_components=2,
+            perplexity=min(TSNE_PERPLEXITY, max(2.0, len(scaled) / 4)),
+            random_state=seed,
+            init="pca",
+        )
+        projected_all = projector.fit_transform(scaled)
+    else:
+        pca = PCA(n_components=2, random_state=seed)
+        projected_all = pca.fit_transform(scaled)
+
+    all_values = np.asarray(
+        [record.value for method in methods for record in per_method_records[method]]
+    )
+    vmin, vmax = float(all_values.min()), float(all_values.max())
+    xlim = (float(projected_all[:, 0].min()), float(projected_all[:, 0].max()))
+    ylim = (float(projected_all[:, 1].min()), float(projected_all[:, 1].max()))
+
     figure, axes_grid = plt.subplots(
         1, len(methods), figsize=(4.2 * len(methods), 4.6), squeeze=False
     )
     scatter = None
-    for axes, method in zip(axes_grid[0], methods, strict=True):
-        records = [record for history in histories_by_method[method] for record in history.records]
-        encoded = np.stack([space.encode(record.config) for record in records])
-        X = StandardScaler().fit_transform(encoded[:, numeric_dims])
+    offset = 0
+    for axes, method, count in zip(axes_grid[0], methods, counts, strict=True):
+        records = per_method_records[method]
+        projected = projected_all[offset : offset + count]
+        offset += count
         values = np.asarray([record.value for record in records])
         is_goss = np.asarray(
             [str(record.config.get("boosting_type", "gbdt")) == "goss" for record in records]
         )
-        if kind == "tsne":
-            projector = TSNE(
-                n_components=2,
-                perplexity=min(TSNE_PERPLEXITY, max(2.0, len(X) / 4)),
-                random_state=seed,
-                init="pca",
-            )
-            projected = projector.fit_transform(X)
-        else:
-            pca = PCA(n_components=2, random_state=seed)
-            projected = pca.fit_transform(X)
+        if pca is not None:
             axes.set_xlabel(f"PC1: {loading_label(pca.components_[0], numeric_names)}", fontsize=7)
             axes.set_ylabel(f"PC2: {loading_label(pca.components_[1], numeric_names)}", fontsize=7)
-        vmin, vmax = float(values.min()), float(values.max())
         for mask, marker, label in ((~is_goss, "o", "gbdt"), (is_goss, "^", "goss")):
             if mask.any():
                 scatter = axes.scatter(
@@ -141,14 +163,16 @@ def plot_projection(
                     label=label,
                 )
         axes.set_title(method)
+        axes.set_xlim(xlim)
+        axes.set_ylim(ylim)
         axes.set_xticks([])
         axes.set_yticks([])
         axes.legend(loc="upper right", fontsize=7, title="boosting", title_fontsize=7)
     if scatter is not None:
         figure.colorbar(scatter, ax=axes_grid[0].tolist(), label="CV ROC-AUC", shrink=0.8)
     figure.suptitle(
-        f"Explored configurations, {kind.upper()} projection "
-        "(standardized numeric dims; marker = boosting_type)"
+        f"Explored configurations, shared {kind.upper()} projection "
+        "(one projector fitted on all methods; standardized numeric dims)"
     )
     out_path.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(out_path, dpi=FIGURE_DPI, bbox_inches="tight")
