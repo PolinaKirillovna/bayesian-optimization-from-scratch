@@ -6,6 +6,7 @@ from pathlib import Path
 
 import matplotlib
 import numpy as np
+import pandas as pd
 from matplotlib.figure import Figure
 
 matplotlib.use("Agg")
@@ -223,6 +224,50 @@ def plot_importances(
             )
             axes.set_title(f"{method} — {title}")
             axes.tick_params(labelsize=8)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    figure.tight_layout()
+    figure.savefig(out_path, dpi=FIGURE_DPI)
+    plt.close(figure)
+
+
+def plot_boundaries(report: pd.DataFrame, out_path: Path) -> None:
+    """Plot each method's best value as a normalised position within every range.
+
+    One row per numeric hyperparameter; the x-axis is the [0, 1] normalised
+    (log-aware) position inside the search range. Points in the shaded 5% end
+    zones mark optima pressed against a bound (instructor feedback).
+
+    Args:
+        report: Frame from :func:`bo_scratch.analysis.boundaries.boundary_report`.
+        out_path: Destination PNG path.
+    """
+    if report.empty:
+        return
+    parameters = sorted(report["parameter"].unique())
+    methods = sorted(report["method"].unique())
+    positions = {name: index for index, name in enumerate(parameters)}
+    figure, axes = plt.subplots(figsize=(8, 0.5 * len(parameters) + 2))
+    axes.axvspan(0.0, 0.05, color="red", alpha=0.08)
+    axes.axvspan(0.95, 1.0, color="red", alpha=0.08)
+    for color, method in zip(COLOR_CYCLE, methods, strict=False):
+        rows = report[report["method"] == method]
+        axes.scatter(
+            rows["position"],
+            [positions[name] for name in rows["parameter"]],
+            label=method,
+            color=color,
+            s=55,
+            edgecolor="black",
+            linewidth=0.3,
+            zorder=3,
+        )
+    axes.set_yticks(range(len(parameters)))
+    axes.set_yticklabels(parameters)
+    axes.set_xlim(-0.02, 1.02)
+    axes.set_xlabel("Normalised position in search range (0 = low bound, 1 = high bound)")
+    axes.set_title("Best hyperparameter values vs search bounds (5% end zones shaded)")
+    axes.legend(loc="center left", bbox_to_anchor=(1.0, 0.5), fontsize=8)
+    axes.grid(axis="x", alpha=0.3)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     figure.tight_layout()
     figure.savefig(out_path, dpi=FIGURE_DPI)
