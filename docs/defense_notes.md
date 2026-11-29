@@ -7,7 +7,7 @@
 - **PI**: Phi(z) — probability the point improves by at least xi.
 - **UCB**: mu + kappa_t * sigma; scheduled kappa_t = kappa0 * sqrt(ln(t+1)).
 - **t-interval**: mean ± t_{1-a/2, n-1} * s / sqrt(n).
-- **Wilcoxon signed-rank**: paired, non-parametric; use because n=5 seeds is far from
+- **Wilcoxon signed-rank**: paired, non-parametric; use because n=10 seeds is far from
   normality territory.
 
 ## Module walkthrough
@@ -29,19 +29,19 @@
 - *Why is RF uncertainty "wrong" but useful?* It is not a posterior, just tree
   disagreement — but it is cheap, works with conditional dims, and SMAC built a career
   on it.
-- *Why Wilcoxon and not a t-test?* 5 paired seeds, no normality assumption.
+- *Why Wilcoxon and not a t-test?* 10 paired seeds (5 for the BO-RF arm), no
+  normality assumption.
 - *Why does TPE get the conditional space natively?* define-by-run: subsample is only
   suggested inside the gbdt branch, so TPE's density models condition on the branch.
 
-TODO(after full run): add observed numbers and figure commentary.
-
 ## Headline numbers to remember
 
-- Budget: 80 evaluations × 5 seeds × 5 methods = 2,000 CV evaluations (~6,540 s pure
-  LightGBM time, ~2 h wall).
-- Best CV AUC: BO-GP 0.7007 ± 0.0005 > TPE 0.7004 > RandomSampler 0.7000 >
-  BO-RF 0.6995 > random search 0.6990.
-- Wilcoxon BO-GP vs random: +0.00164, p = 0.0625 — BO-GP won on all 5 seeds.
+- Budget: 80 evaluations × 10 seeds × 4 methods + 80 × 5 seeds for the optional BO-RF
+  arm = 3,600 CV evaluations (~11,930 s pure LightGBM time, ~4 h wall).
+- Best CV AUC: BO-GP 0.7004 ± 0.0005 > TPE 0.6999 > BO-RF 0.6995 >
+  RandomSampler ≈ random search 0.6993.
+- Wilcoxon BO-GP vs random: +0.00112, p = 0.0059 — BO-GP won on 9 of 10 seeds,
+  significant at α = 0.05.
 - Holdout (100k): all tuned ≈ 0.705–0.707 > defaults 0.7016 > naive 0.5.
 - Importance (all three estimators agree): learning_rate ≫ num_leaves/max_depth/
   n_estimators ≫ regularization.
@@ -61,9 +61,11 @@ Gaussian density: EI = (μ − f* − ξ)Φ(z) + σφ(z) with z = (μ − f* −
 term is exploitation (how much better on average), the second exploration (how much
 σ can surprise us).
 
-**Q: Why is p = 0.0625 the floor at n = 5?** Wilcoxon's two-sided p is
-2 · P(all ranks one-sided) = 2/2⁵ = 0.0625 when all five differences share a sign —
-the test statistic has only 2⁵ equally likely sign patterns under H₀.
+**Q: Why was p = 0.0625 the floor at the original n = 5 (still true for the BO-RF
+arm)?** Wilcoxon's two-sided p is 2 · P(all ranks one-sided) = 2/2⁵ = 0.0625 when all
+five differences share a sign — the test statistic has only 2⁵ equally likely sign
+patterns under H₀. At n = 10 the floor drops to 2/2¹⁰ ≈ 0.002, which is why BO-GP's
+nine-of-ten win can reach p = 0.0059.
 
 **Q: Why does the holdout ranking differ from the CV ranking?** The five winners'
 true qualities differ by less than evaluation noise; a single 100k draw reorders them.

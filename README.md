@@ -8,7 +8,7 @@ Hyperparameter optimization of a LightGBM flight-delay classifier (OpenML 1169,
 process and random-forest surrogates, EI/PI/UCB acquisition functions, Sobol initial
 design, a mixed conditional search space encoded to the unit hypercube — compared
 against random search and Optuna (TPE / RandomSampler) under an identical budget
-(80 evaluations × 5 seeds each).
+(80 evaluations × 10 seeds each; the optional RF-surrogate arm keeps 5 seeds).
 
 Подробный отчёт на русском: [docs/REPORT_RU.md](docs/REPORT_RU.md)
 
@@ -19,26 +19,26 @@ against random search and Optuna (TPE / RandomSampler) under an identical budget
 Objective: 3-fold stratified CV ROC-AUC on a fixed 60,000-row tuning subsample.
 Tables are generated from `results/` by `scripts/render_results.py`.
 
-| Method | Best CV ROC-AUC (mean ± 95% CI) | Best over seeds |
-|---|---|---|
-| BO from scratch (GP surrogate, EI) | 0.7007 ± 0.0005 | 0.7012 |
-| Optuna TPE | 0.7004 ± 0.0017 | 0.7016 |
-| Optuna RandomSampler | 0.7000 ± 0.0006 | 0.7004 |
-| BO from scratch (RF surrogate, EI) | 0.6995 ± 0.0011 | 0.7007 |
-| Random search (ours) | 0.6990 ± 0.0008 | 0.7002 |
+| Method | Seeds | Best CV ROC-AUC (mean ± 95% CI) | Best over seeds |
+|---|---|---|---|
+| BO from scratch (GP surrogate, EI) | 10 | 0.7004 ± 0.0005 | 0.7012 |
+| Optuna TPE | 10 | 0.6999 ± 0.0009 | 0.7016 |
+| BO from scratch (RF surrogate, EI) | 5 | 0.6995 ± 0.0011 | 0.7007 |
+| Optuna RandomSampler | 10 | 0.6993 ± 0.0008 | 0.7004 |
+| Random search (ours) | 10 | 0.6993 ± 0.0004 | 0.7002 |
 
-Paired Wilcoxon on final best values (5 seeds):
+Paired Wilcoxon on final best values:
 
-| Pair | Mean diff (final best) | p-value (two-sided, n=5) |
-|---|---|---|
-| BO-GP vs random search | +0.00164 | 0.0625 |
-| BO-RF vs random search | +0.00051 | 0.3125 |
-| TPE vs RandomSampler | +0.00046 | 0.6250 |
-| BO-GP vs TPE | +0.00021 | 1.0000 |
+| Pair | n (paired seeds) | Mean diff (final best) | p-value (two-sided) |
+|---|---|---|---|
+| BO-GP vs random search | 10 | +0.00112 | 0.0059 |
+| BO-RF vs random search | 5 | +0.00051 | 0.3125 |
+| TPE vs RandomSampler | 10 | +0.00061 | 0.1309 |
+| BO-GP vs TPE | 10 | +0.00050 | 0.6250 |
 
-BO-GP beat random search on *all five seeds*; p = 0.0625 is the smallest value a
-two-sided Wilcoxon can produce at n = 5, i.e. the strongest evidence this sample size
-can express (significant at α = 0.1, more seeds would be needed for α = 0.05).
+BO-GP beat random search on nine of ten seeds; p = 0.0059 is significant at α = 0.05.
+The remaining pairs stay within noise: TPE's edge over its own RandomSampler
+(7 of 10 seeds) does not reach significance, and BO-GP vs TPE is a draw.
 
 One-shot check of each method's best configuration on a disjoint 100,000-row holdout:
 
@@ -61,7 +61,7 @@ configurations whose true quality differs by less than the evaluation noise.
 ```bash
 conda env create -f environment.yml && conda activate bo-lab
 make data        # download OpenML 1169, build tuning/holdout split
-make run-all     # full grid: 5 methods x 5 seeds x 80 evaluations (~2 h CPU)
+make run-all     # full grid: 4 methods x 10 seeds + BO-RF x 5, 80 evals each (~4 h CPU)
 make smoke       # tiny end-to-end check (~2 min)
 make lint test   # quality gate
 ```
@@ -73,9 +73,10 @@ genuinely-delayed flight is ranked above an on-time one. Tuning lifts holdout RO
 from 0.7016 (LightGBM defaults) to 0.7067 on a disjoint 100,000-flight holdout — a
 stable, measured ranking improvement that an operations team consumes directly when
 prioritising crew buffers, gate reassignments and rebooking. The experiment also shows
-*how* to buy that lift cheaply: the from-scratch GP-EI optimizer matches Optuna's TPE
-within noise, and every number above comes from the committed result files — no
-extrapolated volumes or money figures.
+*how* to buy that lift cheaply: the from-scratch GP-EI optimizer significantly beats
+random search (p = 0.006 over 10 paired seeds) and matches Optuna's TPE within noise,
+and every number above comes from the committed result files — no extrapolated volumes
+or money figures.
 
 ## Repository map
 

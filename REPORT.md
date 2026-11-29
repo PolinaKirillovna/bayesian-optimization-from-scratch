@@ -78,41 +78,43 @@ The main experiment uses EI; both surrogates enter the grid (`bo_gp`, `bo_rf`).
 ## 4. Comparison protocol
 
 Five methods — bo_gp, bo_rf, random_search (ours), optuna_tpe, optuna_random — share
-the identical budget: **80 evaluations × 5 seeds (0–4)**, the same objective and the
+the identical budget: **80 evaluations × 10 seeds (0–9)** for the four compared
+methods; the optional bo_rf arm keeps 5 seeds (0–4, see DECISIONS.md). Same objective,
 same caching discipline. Statistics: mean ± 95% t-interval of the final best CV AUC
-across seeds; paired two-sided Wilcoxon on the five final best values per pair.
-Total compute: 2,000 objective evaluations ≈ 6,540 s of pure LightGBM CV time
-(~2 h wall on the shared 4-core CPU).
+across seeds; paired two-sided Wilcoxon on the final best values per pair.
+Total compute: 3,600 objective evaluations ≈ 11,930 s of pure LightGBM CV time
+(~4 h wall on the shared 4-core CPU).
 
 ## 5. Results: optimization quality
 
-| Method | Best CV ROC-AUC (mean ± 95% CI) | Best over seeds |
-|---|---|---|
-| BO from scratch (GP surrogate, EI) | 0.7007 ± 0.0005 | 0.7012 |
-| Optuna TPE | 0.7004 ± 0.0017 | 0.7016 |
-| Optuna RandomSampler | 0.7000 ± 0.0006 | 0.7004 |
-| BO from scratch (RF surrogate, EI) | 0.6995 ± 0.0011 | 0.7007 |
-| Random search (ours) | 0.6990 ± 0.0008 | 0.7002 |
+| Method | Seeds | Best CV ROC-AUC (mean ± 95% CI) | Best over seeds |
+|---|---|---|---|
+| BO from scratch (GP surrogate, EI) | 10 | 0.7004 ± 0.0005 | 0.7012 |
+| Optuna TPE | 10 | 0.6999 ± 0.0009 | 0.7016 |
+| BO from scratch (RF surrogate, EI) | 5 | 0.6995 ± 0.0011 | 0.7007 |
+| Optuna RandomSampler | 10 | 0.6993 ± 0.0008 | 0.7004 |
+| Random search (ours) | 10 | 0.6993 ± 0.0004 | 0.7002 |
 
-| Pair | Mean diff (final best) | p-value (two-sided, n=5) |
-|---|---|---|
-| BO-GP vs random search | +0.00164 | 0.0625 |
-| BO-RF vs random search | +0.00051 | 0.3125 |
-| TPE vs RandomSampler | +0.00046 | 0.6250 |
-| BO-GP vs TPE | +0.00021 | 1.0000 |
+| Pair | n (paired seeds) | Mean diff (final best) | p-value (two-sided) |
+|---|---|---|---|
+| BO-GP vs random search | 10 | +0.00112 | 0.0059 |
+| BO-RF vs random search | 5 | +0.00051 | 0.3125 |
+| TPE vs RandomSampler | 10 | +0.00061 | 0.1309 |
+| BO-GP vs TPE | 10 | +0.00050 | 0.6250 |
 
-**Honest statistical reading.** BO-GP finished above random search on *every* seed;
-with n = 5 the two-sided Wilcoxon cannot go below p = 0.0625, so this is the strongest
-evidence five seeds can express — significant at α = 0.1, not at 0.05. BO-GP and TPE
-are indistinguishable (p = 1.0), the expected outcome for two model-based samplers of
-similar strength. Figures: `reports/figures/best_so_far.png` (best-so-far mean ± CI
+**Honest statistical reading.** BO-GP finished above random search on nine of ten
+seeds; p = 0.0059 is significant at α = 0.05. (With the original 5 seeds the two-sided
+Wilcoxon bottoms out at p = 0.0625 — doubling the seeds is what turned the same ~+0.001
+margin into a significant result.) BO-GP and TPE are indistinguishable (p = 0.625), the
+expected outcome for two model-based samplers of similar strength. Figures:
+`reports/figures/best_so_far.png` (best-so-far mean ± CI
 band per method) and `raw_values.png` (every evaluation vs step — visibly noisier for
 random search; BO's evaluations concentrate in the high-AUC band after the 16 Sobol
 warm-up points). BO-GP reaches random search's final 80-evaluation level around
-evaluation 35–45 — the "same quality in fewer evaluations" behaviour the assignment
+evaluation 35 — the "same quality in fewer evaluations" behaviour the assignment
 expects, visible directly in the best-so-far figure.
 
-Margins are small in absolute terms (~0.002 AUC). This is a property of the task, not
+Margins are small in absolute terms (~0.001 AUC). This is a property of the task, not
 a bug: LightGBM's defaults already sit in a good region, the 3-fold CV objective has
 noise of comparable magnitude, and in a 12-dimensional mixed space an 80-evaluation
 budget mostly buys robustness, not discovery. The modest result is reported as is.
@@ -132,10 +134,10 @@ the classic "more trees ↔ smaller steps" trade-off.
 Fitted on (encoded config → objective) from the trial histories:
 
 - **Permutation importance** (RF regression model): learning_rate dominates in both
-  histories (0.89 on BO-GP's, 1.14 on random search's), followed by num_leaves,
+  histories (1.31 on BO-GP's, 1.17 on random search's), followed by num_leaves,
   max_depth and n_estimators.
-- **Mutual information**: same leader (learning_rate 0.22–0.24), then n_estimators,
-  num_leaves/max_depth and the boosting_type indicator.
+- **Mutual information**: same leader (learning_rate 0.19–0.20), then a mixed mid-pack
+  (num_leaves, max_depth, n_estimators, the boosting_type indicator) well below.
 - **Optuna fANOVA** (`optuna_importances_fanova_*.png`): learning_rate first by a wide
   margin for both TPE and RandomSampler histories.
 
@@ -151,8 +153,9 @@ that is why it is computed per method and compared across methods.
 The identical space (including the GOSS condition) and budget run through
 `OptunaOptimizer` with TPESampler and RandomSampler. Static matplotlib exports:
 optimization history, fANOVA importances, contour and slice plots per sampler
-(`reports/figures/optuna_*.png`). TPE edges RandomSampler by +0.00046 (p = 0.625) —
-consistent with our BO-vs-random margin at this budget.
+(`reports/figures/optuna_*.png`). TPE edges RandomSampler by +0.00061 (7 of 10 seeds,
+p = 0.131) — the same direction as our BO-vs-random margin, though at this budget only
+BO-GP's edge reaches significance.
 
 ## 9. Holdout check
 
