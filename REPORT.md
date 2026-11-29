@@ -129,9 +129,12 @@ warm-up. `pairwise.png` shows two informative parameter pairs
 from-scratch methods with the same coloring; the diagonal high-AUC band in
 learning_rate × n_estimators is the classic "more trees ↔ smaller steps" trade-off.
 
-## 7. Hyperparameter importance (three estimators, two methods' histories)
+## 7. Hyperparameter importance (three estimators, all five methods' histories)
 
-Fitted on (encoded config → objective) from the trial histories:
+Permutation and mutual-information importance are fitted on (encoded config →
+objective) from every method's trial history — including both Optuna samplers
+(`results/importance_<method>.json`, figure `importances.png`); the numbers below
+quote the BO-GP and random-search histories:
 
 - **Permutation importance** (RF regression model): learning_rate dominates in both
   histories (1.31 on BO-GP's, 1.17 on random search's), followed by num_leaves,
