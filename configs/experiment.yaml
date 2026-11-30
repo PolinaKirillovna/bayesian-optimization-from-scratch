@@ -1,5 +1,5 @@
-# Full experiment grid: 80 evaluations per run; 10 seeds for the four compared
-# methods, 5 seeds for the optional bo_rf arm (see DECISIONS.md).
+# Full experiment grid (v2): 120 evaluations per run; 10 seeds for every method
+# (including BO-RF and the EI/PI/UCB/Thompson acquisition ablation).
 seed: 42
 
 data:
@@ -8,7 +8,7 @@ data:
   split_seed: 42
 
 budget:
-  n_evaluations: 80
+  n_evaluations: 120
   n_initial: 10
   seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
   n_folds: 3

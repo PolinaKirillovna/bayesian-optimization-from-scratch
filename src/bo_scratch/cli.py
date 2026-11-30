@@ -14,6 +14,7 @@ import pandas as pd
 import typer
 from sklearn.metrics import roc_auc_score
 
+from bo_scratch.analysis.boundaries import at_bound_parameters, boundary_report
 from bo_scratch.analysis.importance import compute_importances
 from bo_scratch.config import ExperimentConfig, set_global_seed
 from bo_scratch.data.airlines import load_airlines
@@ -21,11 +22,12 @@ from bo_scratch.evaluation.statistics import confidence_interval, wilcoxon_paire
 from bo_scratch.objective.lightgbm_cv import LightGBMCVObjective
 from bo_scratch.optimizers.base import TrialHistory
 from bo_scratch.optimizers.optuna_adapter import OptunaOptimizer
-from bo_scratch.runner import METHOD_NAMES, build_optimizer, run_single
+from bo_scratch.runner import ABLATION_METHODS, METHOD_NAMES, build_optimizer, run_single
 from bo_scratch.space.lightgbm_space import build_lightgbm_space
 from bo_scratch.visualization.optuna_plots import save_optuna_figures
 from bo_scratch.visualization.plots import (
     plot_best_so_far,
+    plot_boundaries,
     plot_importances,
     plot_pairwise,
     plot_projection,
@@ -90,7 +92,7 @@ def run(
         experiment.data.split_seed,
     )
     space = build_lightgbm_space()
-    methods = list(METHOD_NAMES) if method == "all" else [method]
+    methods = [*METHOD_NAMES, *ABLATION_METHODS] if method == "all" else [method]
     seeds = list(experiment.budget.seeds) if seed < 0 else [seed]
     for method_name in methods:
         for run_seed in seeds:
@@ -236,6 +238,28 @@ def plots(config: str = CONFIG_OPTION) -> None:
         log_axes=LOG_SCALED_PARAMS,
     )
     typer.echo(f"Figures written to {experiment.figures_dir}")
+
+
+@app.command()
+def boundaries(config: str = CONFIG_OPTION) -> None:
+    """Report where each method's best config sits inside the search bounds (item 16b)."""
+    experiment = ExperimentConfig.from_yaml(config)
+    space = build_lightgbm_space()
+    grouped = load_histories(experiment.results_dir, (*METHOD_NAMES, *ABLATION_METHODS))
+    best_configs = {
+        method: max((r for h in histories for r in h.records), key=lambda r: r.value).config
+        for method, histories in grouped.items()
+        if histories
+    }
+    report = boundary_report(space, best_configs)
+    experiment.results_dir.mkdir(parents=True, exist_ok=True)
+    report.to_csv(experiment.results_dir / "boundary_report.csv", index=False)
+    plot_boundaries(report, experiment.figures_dir / "boundaries.png")
+    flagged = at_bound_parameters(report)
+    typer.echo(
+        f"Boundary report -> results/boundary_report.csv; "
+        f"parameters at a bound (widen + rerun): {flagged or 'none'}"
+    )
 
 
 @app.command()

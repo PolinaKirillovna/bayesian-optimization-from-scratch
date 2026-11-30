@@ -30,6 +30,13 @@ from bo_scratch.surrogates.models import (
 logger = logging.getLogger(__name__)
 
 METHOD_NAMES = ("bo_gp", "bo_rf", "random_search", "optuna_tpe", "optuna_random")
+# Acquisition ablation (item 12): BO-GP with each acquisition. bo_gp itself is EI.
+ACQUISITION_ABLATION = {
+    "bo_gp_pi": "pi",
+    "bo_gp_ucb": "ucb",
+    "bo_gp_thompson": "thompson",
+}
+ABLATION_METHODS = tuple(ACQUISITION_ABLATION)
 
 
 def build_surrogate(kind: str, seed: int) -> Surrogate:
@@ -41,9 +48,8 @@ def build_surrogate(kind: str, seed: int) -> Surrogate:
     raise SpaceDefinitionError(f"Unknown surrogate {kind!r}")
 
 
-def build_acquisition(config: ExperimentConfig, seed: int) -> AcquisitionFunction:
-    """Factory for the configured acquisition function (seed used by Thompson)."""
-    kind = config.bo.acquisition
+def build_named_acquisition(kind: str, config: ExperimentConfig, seed: int) -> AcquisitionFunction:
+    """Build an acquisition by explicit name (seed used by Thompson sampling)."""
     if kind == "ei":
         return ExpectedImprovement(xi=config.bo.xi)
     if kind == "pi":
@@ -53,6 +59,11 @@ def build_acquisition(config: ExperimentConfig, seed: int) -> AcquisitionFunctio
     if kind == "thompson":
         return ThompsonSampling(seed=seed)
     raise SpaceDefinitionError(f"Unknown acquisition {kind!r}")
+
+
+def build_acquisition(config: ExperimentConfig, seed: int) -> AcquisitionFunction:
+    """Factory for the configured acquisition function."""
+    return build_named_acquisition(config.bo.acquisition, config, seed)
 
 
 def build_optimizer(
@@ -65,13 +76,18 @@ def build_optimizer(
         return OptunaOptimizer(space, seed, OptunaSamplerType.TPE)
     if method == "optuna_random":
         return OptunaOptimizer(space, seed, OptunaSamplerType.RANDOM)
-    if method in {"bo_gp", "bo_rf"}:
-        surrogate_kind = "gp" if method == "bo_gp" else "rf"
+    if method in {"bo_gp", "bo_rf"} or method in ACQUISITION_ABLATION:
+        surrogate_kind = "rf" if method == "bo_rf" else "gp"
+        acquisition = (
+            build_named_acquisition(ACQUISITION_ABLATION[method], config, seed)
+            if method in ACQUISITION_ABLATION
+            else build_acquisition(config, seed)
+        )
         return BayesianOptimizer(
             space,
             seed,
             surrogate=build_surrogate(surrogate_kind, seed),
-            acquisition=build_acquisition(config, seed),
+            acquisition=acquisition,
             n_initial=config.budget.n_initial,
             n_candidates=config.bo.n_candidates,
             n_top=config.bo.n_top,
